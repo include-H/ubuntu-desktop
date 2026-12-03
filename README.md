@@ -1,6 +1,6 @@
 # ubuntu-desktop
 
-基于 [KasmWeb](https://www.kasmweb.com/) 的 Ubuntu 24.04 桌面容器，带 Google Chrome、VS Code、qBittorrent、百度网盘和迅雷。支持两种访问方式：
+基于 [KasmWeb](https://www.kasmweb.com/) 的 Ubuntu 24.04 桌面容器，带 Microsoft Edge、qBittorrent、百度网盘，另有可选的 Windows 迅雷 Wine 变体。支持两种访问方式：
 
 - **Web**：KasmVNC，浏览器打开 `https://host:6901`
 - **RDP**：Windows 远程桌面 / Remmina / Microsoft Remote Desktop 连接 `host:3389`
@@ -10,11 +10,11 @@ RDP 和 Web 看到的是**同一个 Xfce 桌面**，不是两个独立会话。�
 ## 特性
 
 - Ubuntu 24.04 (Noble) + Kasm Workspaces 1.18
-- Google Chrome（构建时最新稳定版）
-- Visual Studio Code（构建时最新稳定版）
+- Microsoft Edge（Chromium，构建时安装）
 - qBittorrent（Ubuntu 官方源）
 - 百度网盘 8.9.7
-- 迅雷 1.0.0.5（麒麟源，构建时下载并校验 SHA256）
+- 可选的 Windows 迅雷 12 Wine 变体（运行时挂载绿色版，不进入主镜像）
+- 系统默认中文 `zh_CN.UTF-8`，Xfce/Edge/终端中文界面
 - LXGW WenKai（霞鹜文楷）字体，Fcitx 5 + Rime（雾凇拼音 rime-ice）
 - KasmVNC Web 访问 + 共享桌面 RDP
 - amd64 镜像
@@ -96,7 +96,27 @@ volumes:
   - ./downloads:/home/kasm-user/Downloads
 ```
 
+Edge 的 profile（书签、登录、扩展、历史）在：
+
+```text
+/home/kasm-user/.config/microsoft-edge
+```
+
+需要持久化时单独挂：
+
+```bash
+mkdir -p edge-profile
+sudo chown 1000:1000 edge-profile
+```
+
+```yaml
+volumes:
+  - ./edge-profile:/home/kasm-user/.config/microsoft-edge
+```
+
 不要把空的 `./data:/home/kasm-user` 直接挂进去，否则镜像里的桌面快捷方式和默认配置会被空目录覆盖。确实需要持久化整个 home 时，可以先启动一次让 Kasm 复制默认 profile，再挂载；或者手动把 `/home/kasm-default-profile` 的内容复制进去。
+
+Wine 迅雷的 prefix 在 `~/.wine-thunder`；如果希望迅雷设置也持久化，可以额外挂这个目录（Thunder 自身的 `Profiles` 通常跟解压目录走）。
 
 ## 构建
 
@@ -107,6 +127,11 @@ docker build -t ghcr.io/include-h/ubuntu-desktop:local .
 docker build \
   --build-arg APT_MIRROR=mirrors.aliyun.com \
   -t ghcr.io/include-h/ubuntu-desktop:local .
+
+# Wine 变体（包含 Windows 迅雷安装器，不包含 Thunder.zip）
+docker build \
+  --build-arg WITH_WINE=true \
+  -t ghcr.io/include-h/ubuntu-desktop:wine .
 
 # 下载 GitHub（字体/雾凇）需要代理时（替换成你的代理地址）
 docker build \
@@ -123,15 +148,12 @@ docker build \
 | `KASM_VERSION` | `1.18.0` | Kasm 版本 |
 | `UBUNTU_CODENAME` | `noble` | 与基础镜像一致；jammy 回退时设为 `jammy` |
 | `APT_MIRROR` | 空 | 例如 `mirrors.aliyun.com` |
-| `CHROME_DEB_URL` | Google 官方 latest | Chrome deb 地址 |
-| `VSCODE_DEB_URL` | Microsoft latest | VS Code deb 地址 |
 | `BAIDU_VERSION` | `8.9.7` | 百度网盘版本 |
-| `XUNLEI_VERSION` | `1.0.0.5` | 迅雷版本 |
-| `XUNLEI_SHA256` | 固定值 | 迅雷 deb 校验和 |
+| `WITH_WINE` | `false` | 构建 Wine 变体时设为 `true` |
 | `LXGW_VERSION` | `1.530` | 霞鹜文楷版本 |
 | `RIME_ICE_REPO` | GitHub 官方仓库 | 雾凇拼音仓库地址，可换镜像 |
 
-`LXGW_*_SHA256` 和 `XUNLEI_SHA256` 是固定校验和；升级对应版本时需要同步更新。
+`LXGW_*_SHA256` 是固定校验和；升级字体版本时需要同步更新。
 
 Jammy 回退示例：
 
@@ -149,6 +171,7 @@ GitHub Actions 在 `main` 分支和 `v*` tag 上构建并推送 GHCR：
 
 - `ghcr.io/include-h/ubuntu-desktop:latest`
 - `ghcr.io/include-h/ubuntu-desktop:noble`
+- `ghcr.io/include-h/ubuntu-desktop:wine`（Wine + Windows 迅雷安装器）
 - `ghcr.io/include-h/ubuntu-desktop:sha-*`
 - tag 推送时追加版本标签
 
@@ -180,13 +203,54 @@ GitHub Actions 在 `main` 分支和 `v*` tag 上构建并推送 GHCR：
 
 词库在构建时已经预编译（`rime_ice.table.bin`），首次登录一般不需要再等 1~3 分钟。如果想更新雾凇词库，重新构建镜像即可。
 
+系统语言默认是 `zh_CN.UTF-8`，`LANG` / `LANGUAGE` / `LC_ALL` 都已在镜像里设置。个别应用如果仍显示英文，检查它自己的语言设置或重新登录桌面。
+
+## Windows 迅雷（Wine 变体）
+
+主镜像不再安装 Linux 迅雷。需要 Windows 迅雷时用 `wine` 标签：
+
+```bash
+docker pull ghcr.io/include-h/ubuntu-desktop:wine
+
+docker run -d \
+  --name ubuntu-desktop-wine \
+  --shm-size=512m \
+  --restart unless-stopped \
+  -p 6902:6901 -p 3390:3389 \
+  -e VNC_PW=changeme \
+  -e RDP_PASSWORD=changeme \
+  -v /mnt/Media:/mnt/Media:ro \
+  ghcr.io/include-h/ubuntu-desktop:wine
+```
+
+也可以把 `Thunder.zip` 放进下载目录，再挂载：
+
+```bash
+-v /mnt/Pool_16TB_Z2/Docker_Crucial/Ubuntu:/home/kasm-user/Downloads
+```
+
+使用步骤：
+
+1. 进入桌面，双击 **Setup Windows Thunder (Wine)**。
+2. 脚本会自动查找 `Thunder.zip`，解压到 `~/Downloads/Thunder`，初始化 32 位 Wine prefix，创建 `Thunder (Wine)` 桌面图标。
+3. 双击 **Thunder (Wine)** 启动。
+
+不要运行 `!)绿化.cmd`：它是 Windows 绿色版的注册表/hosts 辅助脚本，Wine 下不需要，部分操作还会失败。
+
+说明：
+
+- 镜像不包含 `Thunder.zip`，也不会把里面的 `Profiles`/下载记录打进公开镜像。
+- Wine 版本来自 Ubuntu 24.04 仓库（Wine 9）。如果 Thunder 12 启动失败，可以再换 WineHQ 10/11。
+- Wine 下 Electron + `XDASKernel` 仍可能吃 CPU，尤其在 4c8t 机器上；先试再决定是否长期使用。
+
 ## 安全提示
 
 - 务必修改 `VNC_PW` / `RDP_PASSWORD`。
 - **不要**把 3389 直接暴露到公网。RDP 只建议在局域网、VPN、Tailscale/WireGuard 或防火墙白名单后使用。
-- Chrome 和迅雷以 `--no-sandbox` 运行，这是该容器环境下的妥协；不要把该桌面当作浏览不可信网站的安全沙箱。
+- Edge 和百度网盘以 `--no-sandbox` 运行，这是该容器环境下的妥协；不要把该桌面当作浏览不可信网站的安全沙箱。
+- Edge 使用 `--password-store=basic` 避免弹 gnome-keyring“密钥串”；这也意味着保存的密码不是系统 keyring 加密的，不要在共享桌面里保存敏感密码。
 - RDP 默认使用自签名证书，Windows 会提示证书不受信任。
-- 百度网盘和迅雷是第三方专有软件，使用前请自行确认许可和隐私策略。
+- 百度网盘和 Windows 迅雷是第三方专有软件，使用前请自行确认许可和隐私策略；Wine 变体不包含 Thunder.zip。
 
 ## 故障排查
 

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Setup Windows Thunder (Wine)
+Comment=Unzip Thunder.zip into Downloads, then initialize the Wine prefix
+Exec=/usr/local/bin/install-thunder-wine.sh
+Terminal=true
+Icon=utilities-terminal
+Categories=Utility;

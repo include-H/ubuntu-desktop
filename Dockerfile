@@ -6,7 +6,7 @@ ARG KASM_VERSION=1.18.0
 FROM kasmweb/${KASM_IMAGE}:${KASM_VERSION}
 
 LABEL org.opencontainers.image.title="ubuntu-desktop" \
-      org.opencontainers.image.description="Ubuntu desktop with Chrome, VS Code, qBittorrent, Baidu Netdisk, Xunlei, KasmVNC and shared-session RDP" \
+      org.opencontainers.image.description="Ubuntu download desktop with Microsoft Edge, Baidu Netdisk, qBittorrent, KasmVNC and shared-session RDP" \
       org.opencontainers.image.source="https://github.com/colin-chang/ubuntu-desktop" \
       org.opencontainers.image.licenses="MIT"
 
@@ -19,11 +19,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 ARG UBUNTU_CODENAME=noble
 ARG APT_MIRROR=""
-ARG CHROME_DEB_URL="https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb"
-ARG VSCODE_DEB_URL="https://update.code.visualstudio.com/latest/linux-deb-x64/stable"
 ARG BAIDU_VERSION=8.9.7
-ARG XUNLEI_VERSION=1.0.0.5
-ARG XUNLEI_SHA256=ef9e7cfe9d22c971dd7a53af350bdb16a039901a6bbfca0926fd7bf32b287978
+ARG WITH_WINE=false
 ARG LXGW_VERSION=1.530
 ARG LXGW_REGULAR_SHA256=2d73eea94ad808999d90c0000c239a84a33b09d4bc6ab6c5b8bbf1eda8a7fc8b
 ARG LXGW_MEDIUM_SHA256=f4b8a34d1f838fe411540cb7c97b1c384ac9738a876c4104500bc42508b2312a
@@ -49,7 +46,8 @@ RUN apt-get update \
       ASOUND="libasound2"; \
     fi \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl wget git fontconfig \
+      ca-certificates curl wget git gnupg fontconfig \
+      locales language-pack-zh-hans language-pack-gnome-zh-hans \
       xdg-utils fonts-liberation fonts-noto-color-emoji \
       x11-utils x11-xserver-utils dbus-x11 \
       x11vnc xrdp sudo \
@@ -61,7 +59,18 @@ RUN apt-get update \
  && (getent group ssl-cert >/dev/null || groupadd --system ssl-cert) \
  && (adduser xrdp ssl-cert 2>/dev/null || true) \
  && test -n "$(find /usr/lib -name libvnc.so -print -quit)" \
+ && (grep -q '^zh_CN.UTF-8' /etc/locale.gen || echo 'zh_CN.UTF-8 UTF-8' >>/etc/locale.gen) \
+ && locale-gen zh_CN.UTF-8 \
+ && update-locale LANG=zh_CN.UTF-8 LANGUAGE=zh_CN:zh LC_ALL=zh_CN.UTF-8 \
  && rm -rf /var/lib/apt/lists/*
+
+ENV LANG=zh_CN.UTF-8 \
+    LANGUAGE=zh_CN:zh \
+    LC_ALL=zh_CN.UTF-8
+
+# KasmVNC's startup script normally forces LANGUAGE to LC_ALL. Preserve the
+# zh_CN:zh fallback list when a non-English locale is requested.
+RUN sed -i 's|export LANGUAGE=${LC_ALL}|export LANGUAGE=${LANGUAGE:-${LC_ALL}}|' /dockerstartup/vnc_startup.sh
 
 RUN mkdir -p /home/kasm-user/Desktop /home/kasm-default-profile/Desktop /tmp/runtime-kasm \
  && chown 1000:0 /tmp/runtime-kasm \
@@ -84,24 +93,20 @@ RUN mkdir -p /usr/share/fonts/truetype/lxgw-wenkai \
  && rm -f /tmp/LXGWWenKai-*.ttf \
  && fc-cache -f
 
-# Google Chrome
-RUN wget -q --timeout=60 --tries=3 -O /tmp/google-chrome.deb "$CHROME_DEB_URL" \
+# Microsoft Edge (Chromium). Use basic password storage to avoid the
+# gnome-keyring prompt in a standalone Kasm session.
+RUN install -d /etc/apt/keyrings \
+ && curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg \
+ && printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/edge stable main' \
+      > /etc/apt/sources.list.d/microsoft-edge.list \
  && apt-get update \
- && apt-get install -y /tmp/google-chrome.deb \
- && rm -rf /tmp/google-chrome.deb /var/lib/apt/lists/* \
- && sed -i 's|^Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox|' /usr/share/applications/google-chrome.desktop \
- && ln -sf /usr/share/applications/google-chrome.desktop /home/kasm-user/Desktop/google-chrome.desktop \
- && ln -sf /usr/share/applications/google-chrome.desktop /home/kasm-default-profile/Desktop/google-chrome.desktop
-
-# Visual Studio Code (latest stable at build time)
-RUN wget -q --timeout=60 --tries=3 -O /tmp/code.deb "$VSCODE_DEB_URL" \
- && apt-get update \
- && apt-get install -y /tmp/code.deb \
- && rm -rf /tmp/code.deb /var/lib/apt/lists/* \
- && CODE_DESKTOP="$(find /usr/share/applications -maxdepth 1 \( -iname '*vscode*.desktop' -o -iname 'code*.desktop' \) -print -quit)" \
- && [ -n "$CODE_DESKTOP" ] \
- && install -m 0644 "$CODE_DESKTOP" /home/kasm-user/Desktop/code.desktop \
- && install -m 0644 "$CODE_DESKTOP" /home/kasm-default-profile/Desktop/code.desktop
+ && apt-get install -y microsoft-edge-stable \
+ && rm -rf /var/lib/apt/lists/* \
+ && EDGE_DESKTOP="$(find /usr/share/applications -maxdepth 1 -iname '*edge*.desktop' -print -quit)" \
+ && [ -n "$EDGE_DESKTOP" ] \
+ && sed -i 's|^Exec=/usr/bin/microsoft-edge-stable|Exec=/usr/bin/microsoft-edge-stable --no-sandbox --password-store=basic --lang=zh-CN|' "$EDGE_DESKTOP" \
+ && install -m 0644 "$EDGE_DESKTOP" /home/kasm-user/Desktop/microsoft-edge.desktop \
+ && install -m 0644 "$EDGE_DESKTOP" /home/kasm-default-profile/Desktop/microsoft-edge.desktop
 
 # Baidu Netdisk
 RUN wget -q --timeout=120 --tries=3 -O /tmp/baidunetdisk.deb \
@@ -113,24 +118,6 @@ RUN wget -q --timeout=120 --tries=3 -O /tmp/baidunetdisk.deb \
  && [ -n "$BAIDU_DESKTOP" ] \
  && ln -sf "$BAIDU_DESKTOP" /home/kasm-user/Desktop/baidunetdisk.desktop \
  && ln -sf "$BAIDU_DESKTOP" /home/kasm-default-profile/Desktop/baidunetdisk.desktop
-
-# Xunlei (Kylin repository package, checksum pinned)
-# Its postinst expects a desktop dir in $HOME; provide one for the build-time
-# package configuration step.
-RUN mkdir -p /root/Desktop /root/.config \
- && printf 'XDG_DESKTOP_DIR="$HOME/Desktop"\n' > /root/.config/user-dirs.dirs \
- && wget -q --timeout=120 --tries=3 -O /tmp/xunlei.deb \
-      "https://archive2.kylinos.cn/DEB/KYLIN_DEB/pool/all/com.xunlei.download_${XUNLEI_VERSION}_amd64.deb" \
- && echo "${XUNLEI_SHA256}  /tmp/xunlei.deb" | sha256sum -c - \
- && apt-get update \
- && apt-get install -y /tmp/xunlei.deb \
- && rm -rf /tmp/xunlei.deb /var/lib/apt/lists/* /root/Desktop /root/.config/user-dirs.dirs \
- && grep -q 'thunder -start' /opt/apps/com.xunlei.download/files/start.sh \
- && sed -i 's|/opt/apps/com.xunlei.download/files/thunder -start \$1|/opt/apps/com.xunlei.download/files/thunder --no-sandbox -start "$1"|' /opt/apps/com.xunlei.download/files/start.sh \
- && XUNLEI_DESKTOP="$(find /usr/share/applications -maxdepth 1 -iname '*xunlei*.desktop' -print -quit)" \
- && [ -n "$XUNLEI_DESKTOP" ] \
- && ln -sf "$XUNLEI_DESKTOP" /home/kasm-user/Desktop/xunlei.desktop \
- && ln -sf "$XUNLEI_DESKTOP" /home/kasm-default-profile/Desktop/xunlei.desktop
 
 # qBittorrent shortcut (package comes from the Ubuntu repository)
 RUN QBIT_DESKTOP="$(find /usr/share/applications -maxdepth 1 -iname '*qbittorrent*.desktop' -print -quit)" \
@@ -184,12 +171,18 @@ RUN mkdir -p \
       'export QT_IM_MODULE=fcitx' \
       'export XMODIFIERS=@im=fcitx' \
       'export XDG_RUNTIME_DIR=/tmp/runtime-kasm' \
+      'export LANG=zh_CN.UTF-8' \
+      'export LANGUAGE=zh_CN:zh' \
+      'export LC_ALL=zh_CN.UTF-8' \
       > /etc/profile.d/fcitx5.sh \
  && printf '%s\n' \
       'GTK_IM_MODULE=fcitx' \
       'QT_IM_MODULE=fcitx' \
       'XMODIFIERS=@im=fcitx' \
       'XDG_RUNTIME_DIR=/tmp/runtime-kasm' \
+      'LANG=zh_CN.UTF-8' \
+      'LANGUAGE=zh_CN:zh' \
+      'LC_ALL=zh_CN.UTF-8' \
       >> /etc/environment \
  && cp /etc/profile.d/fcitx5.sh /home/kasm-user/.xprofile \
  && cp /etc/profile.d/fcitx5.sh /home/kasm-default-profile/.xprofile
@@ -221,6 +214,24 @@ RUN chown root:root /usr/local/bin/kasm-start-xrdp \
       >> /etc/xrdp/xrdp.ini \
  && grep -q '^\[kasm-console\]' /etc/xrdp/xrdp.ini \
  && grep -q '^lib=libvnc.so' /etc/xrdp/xrdp.ini
+
+# Optional Wine layer for the Windows Thunder portable build. The Thunder
+# archive itself is supplied at runtime (e.g. mounted /mnt/Media) and is never
+# baked into the public image.
+COPY scripts/install-thunder-wine.sh /usr/local/bin/install-thunder-wine.sh
+COPY scripts/thunder-wine-setup.desktop /opt/thunder-wine-setup.desktop
+RUN if [ "$WITH_WINE" = "true" ]; then \
+      dpkg --add-architecture i386 \
+      && apt-get update \
+      && apt-get install -y --no-install-recommends \
+           wine wine32:i386 wine64 winetricks cabextract unzip xfce4-terminal \
+      && rm -rf /var/lib/apt/lists/* \
+      && chmod 755 /usr/local/bin/install-thunder-wine.sh \
+      && install -m 0644 /opt/thunder-wine-setup.desktop /home/kasm-user/Desktop/thunder-setup.desktop \
+      && install -m 0644 /opt/thunder-wine-setup.desktop /home/kasm-default-profile/Desktop/thunder-setup.desktop \
+      && chmod 755 /home/kasm-user/Desktop/thunder-setup.desktop /home/kasm-default-profile/Desktop/thunder-setup.desktop; \
+    fi \
+ && chmod 755 /usr/local/bin/install-thunder-wine.sh
 
 RUN chown -R 1000:0 /home/kasm-user /home/kasm-default-profile \
  && rm -rf /var/lib/apt/lists/* /tmp/*.deb

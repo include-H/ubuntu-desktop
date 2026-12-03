@@ -24,14 +24,22 @@ chmod 700 "$XDG_RUNTIME_DIR"
 # Remove/repair broken desktop shortcuts left behind by a failed package
 # update. Kasm's trustdesktop script otherwise prints sha256sum errors.
 for f in "$HOME"/Desktop/*.desktop; do
-  [ -e "$f" ] && continue
-  base="$(basename "$f")"
-  target="$(find /usr/share/applications -maxdepth 1 -name "$base" -print -quit)"
-  if [ -n "$target" ]; then
-    ln -sf "$target" "$f"
-  else
-    rm -f "$f"
-    log "removed broken desktop shortcut: $base"
+  if [ ! -e "$f" ]; then
+    base="$(basename "$f")"
+    target="$(find /usr/share/applications -maxdepth 1 -name "$base" -print -quit)"
+    if [ -n "$target" ]; then
+      ln -sf "$target" "$f"
+    else
+      rm -f "$f"
+      log "removed broken desktop shortcut: $base"
+      continue
+    fi
+  fi
+  # Mark launchers as trusted for Xfce; Kasm's trustdesktop only does this
+  # once and skips subsequent boots when gvfs metadata already exists.
+  if command -v gio >/dev/null 2>&1; then
+    gio set -t string "$f" metadata::xfce-exe-checksum \
+      "$(sha256sum "$f" | awk '{print $1}')" 2>/dev/null || true
   fi
 done
 
