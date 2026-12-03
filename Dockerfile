@@ -15,7 +15,9 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ENV DEBIAN_FRONTEND=noninteractive \
     RDP_ENABLED=true \
-    XDG_RUNTIME_DIR=/tmp/runtime-kasm
+    XDG_RUNTIME_DIR=/tmp/runtime-kasm \
+    KASM_SVC_SMARTCARD=0 \
+    KASM_SVC_GAMEPAD=0
 
 ARG UBUNTU_CODENAME=noble
 ARG APT_MIRROR=""

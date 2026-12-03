@@ -10,6 +10,7 @@
 - Switched qBittorrent to the Ubuntu archive package.
 - Added a `wine` image variant with a runtime Windows Thunder installer; the green archive is never baked into the image.
 - Set the system locale to `zh_CN.UTF-8` with Chinese language packs.
+- Disabled unused Kasm smartcard/gamepad services to stop the pcscd restart loop and missing-input log spam.
 - Switched the default font to LXGW WenKai (霞鹜文楷) and the input method to Fcitx 5 + Rime (rime-ice / 雾凇拼音), with precompiled dictionaries and a z/zh、c/ch、s/sh fuzzy-pinyin patch.
 - Fixed duplicate Fcitx autostart and missing `XDG_RUNTIME_DIR`.
 - Removed the Linux Xunlei package and the bundled 49MB deb.
