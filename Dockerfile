@@ -110,9 +110,19 @@ RUN install -d /etc/apt/keyrings \
  && install -m 0644 "$EDGE_DESKTOP" /home/kasm-user/Desktop/microsoft-edge.desktop \
  && install -m 0644 "$EDGE_DESKTOP" /home/kasm-default-profile/Desktop/microsoft-edge.desktop
 
-# Baidu Netdisk
-RUN wget -q --timeout=120 --tries=3 -O /tmp/baidunetdisk.deb \
-      "https://issuepcdn.baidupcs.com/issue/netdisk/LinuxGuanjia/${BAIDU_VERSION}/baidunetdisk_${BAIDU_VERSION}_amd64.deb" \
+# Baidu Netdisk. The CDN is occasionally unreachable from CI runners, so use
+# IPv4 with several retries instead of a single wget.
+RUN for i in $(seq 1 6); do \
+      echo "Downloading Baidu Netdisk (attempt $i)"; \
+      if curl -4 -fL --retry 3 --retry-delay 5 --retry-all-errors \
+           --connect-timeout 30 --max-time 600 \
+           -o /tmp/baidunetdisk.deb \
+           "https://issuepcdn.baidupcs.com/issue/netdisk/LinuxGuanjia/${BAIDU_VERSION}/baidunetdisk_${BAIDU_VERSION}_amd64.deb"; then \
+        break; \
+      fi; \
+      sleep 15; \
+    done \
+ && test -s /tmp/baidunetdisk.deb \
  && apt-get update \
  && apt-get install -y /tmp/baidunetdisk.deb \
  && rm -rf /tmp/baidunetdisk.deb /var/lib/apt/lists/* \
