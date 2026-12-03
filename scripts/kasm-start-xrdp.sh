@@ -6,13 +6,26 @@ set -euo pipefail
 LOG=/tmp/kasm-rdp-root.log
 mkdir -p /run/xrdp
 
-if pgrep -x xrdp >/dev/null 2>&1; then
-  echo "xrdp already running" >>"$LOG"
+log() {
+  echo "$(date -Is) $*" >>"$LOG"
+}
+
+if pgrep -x xrdp >/dev/null 2>&1 && pgrep -x xrdp-sesman >/dev/null 2>&1; then
+  log "xrdp and xrdp-sesman already running"
   exit 0
 fi
 
+# /run survives container stop/start in Docker, but the processes do not.
+# Remove stale PID files before asking the init script to start a daemon.
+if ! pgrep -x xrdp >/dev/null 2>&1; then
+  rm -f /run/xrdp/xrdp.pid
+fi
+if ! pgrep -x xrdp-sesman >/dev/null 2>&1; then
+  rm -f /run/xrdp/xrdp-sesman.pid
+fi
+
 if [ ! -x /etc/init.d/xrdp ]; then
-  echo "xrdp init script is missing" >>"$LOG"
+  log "xrdp init script is missing"
   exit 1
 fi
 
@@ -20,8 +33,12 @@ fi
 sleep 1
 
 if ! pgrep -x xrdp >/dev/null 2>&1; then
-  echo "xrdp did not start" >>"$LOG"
+  log "xrdp did not start"
+  exit 1
+fi
+if ! pgrep -x xrdp-sesman >/dev/null 2>&1; then
+  log "xrdp started but xrdp-sesman is not running"
   exit 1
 fi
 
-echo "xrdp started" >>"$LOG"
+log "xrdp started (xrdp=$(pgrep -x xrdp | head -n1), sesman=$(pgrep -x xrdp-sesman | head -n1))"

@@ -12,8 +12,28 @@ set -u
 
 LOG=/tmp/kasm-rdp.log
 log() {
-  printf '[%s] %s\n' "$(date -Is)" "$*" >>"$LOG"
+  printf '[%s] %s\n' "$(date -Is)" "$*" | tee -a "$LOG"
 }
+
+# Some Kasm versions do not create XDG_RUNTIME_DIR. Fcitx5 and several GTK
+# components need it for their session bus/sockets.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$HOME/.run}"
+mkdir -p "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+
+# Remove/repair broken desktop shortcuts left behind by a failed package
+# update. Kasm's trustdesktop script otherwise prints sha256sum errors.
+for f in "$HOME"/Desktop/*.desktop; do
+  [ -e "$f" ] && continue
+  base="$(basename "$f")"
+  target="$(find /usr/share/applications -maxdepth 1 -name "$base" -print -quit)"
+  if [ -n "$target" ]; then
+    ln -sf "$target" "$f"
+  else
+    rm -f "$f"
+    log "removed broken desktop shortcut: $base"
+  fi
+done
 
 # LXGW WenKai is installed system-wide and preferred by fontconfig. Xfce keeps
 # its own font setting, so update it for the current shared desktop as well.
@@ -120,10 +140,22 @@ for _ in $(seq 1 20); do
   sleep 0.5
 done
 
-if sudo -n /usr/local/bin/kasm-start-xrdp >>"$LOG" 2>&1; then
-  log "xrdp started on port 3389"
-else
-  log "failed to start xrdp"
-fi
+start_xrdp() {
+  if sudo -n /usr/local/bin/kasm-start-xrdp >>"$LOG" 2>&1; then
+    log "xrdp is running on port 3389"
+  else
+    log "failed to start xrdp"
+  fi
+}
 
-exec sleep infinity
+start_xrdp
+
+# Keep xrdp alive even after a container stop/start with stale PID files, or a
+# crash caused by an individual RDP client.
+while true; do
+  sleep 30
+  if ! pgrep -x xrdp >/dev/null 2>&1; then
+    log "xrdp is not running; restarting"
+    start_xrdp
+  fi
+done

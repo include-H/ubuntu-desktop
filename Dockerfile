@@ -14,7 +14,8 @@ USER root
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ENV DEBIAN_FRONTEND=noninteractive \
-    RDP_ENABLED=true
+    RDP_ENABLED=true \
+    XDG_RUNTIME_DIR=/tmp/runtime-kasm
 
 ARG UBUNTU_CODENAME=noble
 ARG APT_MIRROR=""
@@ -62,7 +63,9 @@ RUN apt-get update \
  && test -n "$(find /usr/lib -name libvnc.so -print -quit)" \
  && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /home/kasm-user/Desktop /home/kasm-default-profile/Desktop
+RUN mkdir -p /home/kasm-user/Desktop /home/kasm-default-profile/Desktop /tmp/runtime-kasm \
+ && chown 1000:0 /tmp/runtime-kasm \
+ && chmod 700 /tmp/runtime-kasm
 
 # LXGW WenKai (霞鹜文楷)
 RUN mkdir -p /usr/share/doc/lxgw-wenkai
@@ -95,8 +98,10 @@ RUN wget -q --timeout=60 --tries=3 -O /tmp/code.deb "$VSCODE_DEB_URL" \
  && apt-get update \
  && apt-get install -y /tmp/code.deb \
  && rm -rf /tmp/code.deb /var/lib/apt/lists/* \
- && ln -sf /usr/share/applications/code.desktop /home/kasm-user/Desktop/code.desktop \
- && ln -sf /usr/share/applications/code.desktop /home/kasm-default-profile/Desktop/code.desktop
+ && CODE_DESKTOP="$(find /usr/share/applications -maxdepth 1 -iname 'code*.desktop' -print -quit)" \
+ && [ -n "$CODE_DESKTOP" ] \
+ && install -m 0644 "$CODE_DESKTOP" /home/kasm-user/Desktop/code.desktop \
+ && install -m 0644 "$CODE_DESKTOP" /home/kasm-default-profile/Desktop/code.desktop
 
 # Baidu Netdisk
 RUN wget -q --timeout=120 --tries=3 -O /tmp/baidunetdisk.deb \
@@ -146,6 +151,7 @@ RUN mkdir -p \
       /home/kasm-default-profile/.config/fcitx5 \
       /home/kasm-user/.config/autostart \
       /home/kasm-default-profile/.config/autostart \
+ && find /etc/xdg/autostart -maxdepth 1 -iname '*fcitx*' -delete \
  && printf '%s\n' \
       '[Groups/0]' \
       'Name=Default' \
@@ -177,11 +183,13 @@ RUN mkdir -p \
       'export GTK_IM_MODULE=fcitx' \
       'export QT_IM_MODULE=fcitx' \
       'export XMODIFIERS=@im=fcitx' \
+      'export XDG_RUNTIME_DIR=/tmp/runtime-kasm' \
       > /etc/profile.d/fcitx5.sh \
  && printf '%s\n' \
       'GTK_IM_MODULE=fcitx' \
       'QT_IM_MODULE=fcitx' \
       'XMODIFIERS=@im=fcitx' \
+      'XDG_RUNTIME_DIR=/tmp/runtime-kasm' \
       >> /etc/environment \
  && cp /etc/profile.d/fcitx5.sh /home/kasm-user/.xprofile \
  && cp /etc/profile.d/fcitx5.sh /home/kasm-default-profile/.xprofile

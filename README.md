@@ -210,7 +210,9 @@ docker exec ubuntu-desktop ss -lntp | grep -E '3389|5902|6901'
 - **RDP 密码错误**：VNC 认证只取前 8 位；把 `RDP_PASSWORD` 改成 8 位再试。
 - **3389 被占用**：改宿主机映射端口，例如 `-p 13389:3389`。
 - **Windows 提示 NLA / CredSSP**：在 `.rdp` 文件里加一行 `enablecredsspsupport:i:0`，或改用 Remmina / FreeRDP 连接。
-- **网页打不开**：确认用的是 `https://` 而不是 `http://`，并检查 6901 映射。
+- **网页打不开 / 日志出现 `non-SSL connection disallowed`**：必须用 `https://host:6901`，不要用 `http://`；KasmVNC 会拒绝非 SSL 的 WebSocket。
+- **容器自己退出**：先看 `docker inspect ubuntu-desktop --format '{{.State.ExitCode}} {{.State.OOMKilled}} {{.State.FinishedAt}}'` 和完整 `docker logs`。建议启动时加 `--restart unless-stopped`；如果日志停在 KasmVNC 的 HTTP 连接错误，先改用 HTTPS。
+- **RDP 重启后不通**：容器 stop/start 后 `/run/xrdp` 可能留下旧 PID；当前镜像启动时会清理并自动重拉 xrdp，若仍失败看 `/tmp/kasm-rdp-root.log`。
 - **中文显示方块**：确认 `LXGW WenKai` 已安装（`fc-list | grep -i wenkai`）；重新打开应用。
 - **Rime 没有候选**：检查 `~/.local/share/fcitx5/rime/build/` 是否有 `rime_ice.*.bin`；执行 `fcitx5-remote -r`，或 `fcitx5-diagnose` 看日志。
 - **输入法切不出来**：确认 `fcitx5` 进程在跑；必要时执行 `im-config -n fcitx5` 后注销重登。
