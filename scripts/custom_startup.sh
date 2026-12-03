@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Kasm custom startup hook (runs as user 1000).
+#
+# RDP and KasmVNC share the same X display:
+#   KasmVNC  -> X display :1 (web UI on 6901)
+#   x11vnc   -> localhost:5902, mirrors display :1
+#   xrdp     -> 0.0.0.0:3389, proxies RDP to localhost:5902
+#
+# The custom startup process must stay alive because Kasm's supervisor treats
+# an exited custom_startup.sh as a failed service and restarts it.
+set -u
+
+LOG=/tmp/kasm-rdp.log
+log() {
+  printf '[%s] %s\n' "$(date -Is)" "$*" >>"$LOG"
+}
+
+# LXGW WenKai is installed system-wide and preferred by fontconfig. Xfce keeps
+# its own font setting, so update it for the current shared desktop as well.
+if command -v xfconf-query >/dev/null 2>&1; then
+  xfconf-query -c xsettings -p /Gtk/FontName -s "LXGW WenKai 10" >/dev/null 2>&1 || true
+  xfconf-query -c xfwm4 -p /general/title_font -s "LXGW WenKai 10" >/dev/null 2>&1 || true
+fi
+
+# If an existing persistent home predates the Rime layer, seed it from the
+# image's default profile so users do not have to wipe their volume.
+RIME_HOME="$HOME/.local/share/fcitx5/rime"
+RIME_DEFAULT="/home/kasm-default-profile/.local/share/fcitx5/rime"
+if [ ! -f "$RIME_HOME/rime_ice.schema.yaml" ] && [ -f "$RIME_DEFAULT/rime_ice.schema.yaml" ]; then
+  mkdir -p "$RIME_HOME" && cp -a "$RIME_DEFAULT/." "$RIME_HOME/" && log "seeded Rime data into $RIME_HOME"
+fi
+
+# Make Fcitx5 reload the Rime profile once the desktop session is up.
+if command -v fcitx5-remote >/dev/null 2>&1; then
+  fcitx5-remote -r >/dev/null 2>&1 || true
+fi
+
+if [ "${RDP_ENABLED:-true}" != "true" ]; then
+  log "RDP disabled (RDP_ENABLED=${RDP_ENABLED:-})"
+  exec sleep infinity
+fi
+
+PASSWORD="${RDP_PASSWORD:-${VNC_PW:-}}"
+if [ -z "$PASSWORD" ]; then
+  log "RDP disabled: set RDP_PASSWORD or VNC_PW"
+  exec sleep infinity
+fi
+
+if [ "${#PASSWORD}" -gt 8 ]; then
+  log "warning: VNC authentication uses the first 8 characters of the password"
+fi
+
+TARGET_DISPLAY="${DISPLAY:-:1}"
+case "$TARGET_DISPLAY" in
+  *.*) TARGET_DISPLAY="${TARGET_DISPLAY%%.*}" ;;
+esac
+
+# Wait for the KasmVNC X server to become available.
+for _ in $(seq 1 60); do
+  if DISPLAY="$TARGET_DISPLAY" xdpyinfo >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+
+if ! DISPLAY="$TARGET_DISPLAY" xdpyinfo >/dev/null 2>&1; then
+  log "X display $TARGET_DISPLAY is not ready; RDP not started"
+  exec sleep infinity
+fi
+
+mkdir -p "$HOME/.x11vnc"
+umask 077
+
+if ! x11vnc -storepasswd "$PASSWORD" "$HOME/.x11vnc/passwd" >/dev/null 2>&1; then
+  log "failed to create the x11vnc password file"
+  exec sleep infinity
+fi
+
+X11VNC_ARGS=(
+  -display "$TARGET_DISPLAY"
+  -localhost
+  -rfbport 5902
+  -rfbauth "$HOME/.x11vnc/passwd"
+  -forever
+  -shared
+  -repeat
+  -noxdamage
+  -nosel
+  -o "$HOME/.x11vnc/x11vnc.log"
+)
+
+if ! pgrep -x x11vnc >/dev/null 2>&1; then
+  log "starting x11vnc on display $TARGET_DISPLAY (localhost:5902)"
+  if ! x11vnc "${X11VNC_ARGS[@]}" -auth guess -bg >>"$LOG" 2>&1; then
+    log "x11vnc failed with -auth guess"
+  fi
+  sleep 1
+  if ! pgrep -x x11vnc >/dev/null 2>&1 && [ -f "$HOME/.Xauthority" ]; then
+    log "retrying x11vnc with $HOME/.Xauthority"
+    x11vnc "${X11VNC_ARGS[@]}" -auth "$HOME/.Xauthority" -bg >>"$LOG" 2>&1 || true
+    sleep 1
+  fi
+  if ! pgrep -x x11vnc >/dev/null 2>&1; then
+    log "retrying x11vnc without an explicit -auth file"
+    x11vnc "${X11VNC_ARGS[@]}" -bg >>"$LOG" 2>&1 || true
+    sleep 1
+  fi
+fi
+
+if ! pgrep -x x11vnc >/dev/null 2>&1; then
+  log "x11vnc is not running; xrdp will not be started"
+  exec sleep infinity
+fi
+
+# Wait for the local VNC socket before starting xrdp.
+for _ in $(seq 1 20); do
+  if timeout 1 bash -c '</dev/tcp/127.0.0.1/5902' 2>/dev/null; then
+    break
+  fi
+  sleep 0.5
+done
+
+if sudo -n /usr/local/bin/kasm-start-xrdp >>"$LOG" 2>&1; then
+  log "xrdp started on port 3389"
+else
+  log "failed to start xrdp"
+fi
+
+exec sleep infinity

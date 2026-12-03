@@ -1,0 +1,9 @@
+.git
+.github
+*.deb
+downloads
+data
+.env
+README.md
+docker-compose.yml
+screen_shot.png

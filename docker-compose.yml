@@ -1,0 +1,25 @@
+name: ubuntu-desktop
+
+services:
+  ubuntu-desktop:
+    build:
+      context: .
+      args:
+        KASM_IMAGE: "${KASM_IMAGE:-core-ubuntu-noble}"
+        KASM_VERSION: "${KASM_VERSION:-1.18.0}"
+        UBUNTU_CODENAME: "${UBUNTU_CODENAME:-noble}"
+        APT_MIRROR: "${APT_MIRROR:-}"
+    image: include-H/ubuntu-desktop:local
+    container_name: ubuntu-desktop
+    restart: unless-stopped
+    shm_size: "512m"
+    ports:
+      - "${WEB_PORT:-6901}:6901"
+      - "${RDP_PORT:-3389}:3389"
+    environment:
+      VNC_PW: "${VNC_PW:-password}"
+      RDP_PASSWORD: "${RDP_PASSWORD:-password}"
+      RDP_ENABLED: "${RDP_ENABLED:-true}"
+      VNC_RESOLUTION: "${VNC_RESOLUTION:-1920x1080}"
+    volumes:
+      - ./downloads:/home/kasm-user/Downloads

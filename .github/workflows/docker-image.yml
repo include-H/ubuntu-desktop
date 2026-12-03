@@ -1,0 +1,100 @@
+name: Build and Publish Docker Image
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAME: include-H/ubuntu-desktop
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        if: github.event_name != 'pull_request' && env.DOCKERHUB_USERNAME != ''
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=noble,enable={{is_default_branch}}
+            type=ref,event=tag
+            type=sha,prefix=sha-
+
+      - name: Build and publish
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' && env.DOCKERHUB_USERNAME != '' }}
+          load: ${{ github.event_name == 'pull_request' || env.DOCKERHUB_USERNAME == '' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test built image
+        if: github.event_name == 'pull_request' || env.DOCKERHUB_USERNAME == ''
+        env:
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          IMAGE="$(printf '%s\n' "$IMAGE_TAGS" | head -n1)"
+          echo "Testing $IMAGE"
+          docker rm -f ubuntu-desktop-test >/dev/null 2>&1 || true
+          docker run -d --name ubuntu-desktop-test \
+            --shm-size=512m \
+            -p 6901:6901 -p 3389:3389 \
+            -e VNC_PW=testpass \
+            -e RDP_PASSWORD=testpass \
+            "$IMAGE"
+
+          cleanup() { docker rm -f ubuntu-desktop-test >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+
+          for _ in $(seq 1 60); do
+            if curl -kfsS https://127.0.0.1:6901/ >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+          curl -kfsS https://127.0.0.1:6901/ >/dev/null
+
+          for _ in $(seq 1 30); do
+            if timeout 1 bash -c '</dev/tcp/127.0.0.1/3389' 2>/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          timeout 1 bash -c '</dev/tcp/127.0.0.1/3389'
+
+          docker exec ubuntu-desktop-test pgrep -x x11vnc
+          docker exec ubuntu-desktop-test pgrep -x xrdp
+          docker exec ubuntu-desktop-test bash -c 'fc-list | grep -qi "LXGW WenKai"'
+          docker exec ubuntu-desktop-test test -f /home/kasm-user/.local/share/fcitx5/rime/build/rime_ice.table.bin
+          docker logs ubuntu-desktop-test
