@@ -9,7 +9,7 @@ services:
         KASM_VERSION: "${KASM_VERSION:-1.18.0}"
         UBUNTU_CODENAME: "${UBUNTU_CODENAME:-noble}"
         APT_MIRROR: "${APT_MIRROR:-}"
-    image: include-h/ubuntu-desktop:local
+    image: ghcr.io/include-h/ubuntu-desktop:local
     container_name: ubuntu-desktop
     restart: unless-stopped
     shm_size: "512m"

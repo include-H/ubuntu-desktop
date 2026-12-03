@@ -30,7 +30,7 @@ docker run -d \
   -e VNC_PW=changeme \
   -e RDP_PASSWORD=changeme \
   --restart unless-stopped \
-  include-h/ubuntu-desktop:latest
+  ghcr.io/include-h/ubuntu-desktop:latest
 ```
 
 或者使用 Compose：
@@ -101,18 +101,18 @@ volumes:
 ## 构建
 
 ```bash
-docker build -t include-h/ubuntu-desktop:local .
+docker build -t ghcr.io/include-h/ubuntu-desktop:local .
 
 # 国内网络可换阿里云源
 docker build \
   --build-arg APT_MIRROR=mirrors.aliyun.com \
-  -t include-h/ubuntu-desktop:local .
+  -t ghcr.io/include-h/ubuntu-desktop:local .
 
 # 下载 GitHub（字体/雾凇）需要代理时（替换成你的代理地址）
 docker build \
   --build-arg HTTP_PROXY=http://192.168.1.253:7890 \
   --build-arg HTTPS_PROXY=http://192.168.1.253:7890 \
-  -t include-h/ubuntu-desktop:local .
+  -t ghcr.io/include-h/ubuntu-desktop:local .
 ```
 
 常用构建参数：
@@ -140,17 +140,19 @@ docker build \
   --build-arg KASM_IMAGE=core-ubuntu-jammy \
   --build-arg UBUNTU_CODENAME=jammy \
   --build-arg KASM_VERSION=1.18.0 \
-  -t include-h/ubuntu-desktop:jammy .
+  -t ghcr.io/include-h/ubuntu-desktop:jammy .
 ```
 
 ## 发布
 
-GitHub Actions 在 `main` 分支和 `v*` tag 上构建 `include-h/ubuntu-desktop`。配置了 Docker Hub Secrets 时会推送，否则只构建并做冒烟测试。需要在仓库 Secrets 中配置：
+GitHub Actions 在 `main` 分支和 `v*` tag 上构建并推送 GHCR：
 
-- `DOCKER_USERNAME`
-- `DOCKER_PASSWORD`（建议使用 Docker Hub Access Token）
+- `ghcr.io/include-h/ubuntu-desktop:latest`
+- `ghcr.io/include-h/ubuntu-desktop:noble`
+- `ghcr.io/include-h/ubuntu-desktop:sha-*`
+- tag 推送时追加版本标签
 
-如果 Docker Hub 用户名不是 `include-H`，同时修改 workflow 里的 `IMAGE_NAME` 和 README/Compose 中的镜像名。
+使用仓库自带的 `GITHUB_TOKEN`，不需要额外配置 Secrets。首次推送后，如果希望匿名 `docker pull`，到仓库的 Packages 页面把 GHCR 包可见性改成 public。
 
 ## 环境变量
 
