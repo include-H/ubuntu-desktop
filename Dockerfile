@@ -98,7 +98,7 @@ RUN wget -q --timeout=60 --tries=3 -O /tmp/code.deb "$VSCODE_DEB_URL" \
  && apt-get update \
  && apt-get install -y /tmp/code.deb \
  && rm -rf /tmp/code.deb /var/lib/apt/lists/* \
- && CODE_DESKTOP="$(find /usr/share/applications -maxdepth 1 -iname 'code*.desktop' -print -quit)" \
+ && CODE_DESKTOP="$(find /usr/share/applications -maxdepth 1 \( -iname '*vscode*.desktop' -o -iname 'code*.desktop' \) -print -quit)" \
  && [ -n "$CODE_DESKTOP" ] \
  && install -m 0644 "$CODE_DESKTOP" /home/kasm-user/Desktop/code.desktop \
  && install -m 0644 "$CODE_DESKTOP" /home/kasm-default-profile/Desktop/code.desktop
