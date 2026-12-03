@@ -98,7 +98,19 @@ jobs:
           done
           timeout 1 bash -c '</dev/tcp/127.0.0.1/3389'
 
+          echo "== RDP diagnostics =="
+          docker exec ubuntu-desktop-test bash -c 'cat /tmp/kasm-rdp.log 2>&1 || true; echo ---root---; cat /tmp/kasm-rdp-root.log 2>&1 || true; echo ---procs---; ps -ef | grep -E "x11vnc|xrdp" | grep -v grep || true'
+
+          for _ in $(seq 1 30); do
+            docker exec ubuntu-desktop-test pgrep -x x11vnc >/dev/null 2>&1 && break
+            sleep 1
+          done
           docker exec ubuntu-desktop-test pgrep -x x11vnc
+
+          for _ in $(seq 1 30); do
+            docker exec ubuntu-desktop-test pgrep -x xrdp >/dev/null 2>&1 && break
+            sleep 1
+          done
           docker exec ubuntu-desktop-test pgrep -x xrdp
 
           echo "== font diagnostics =="
