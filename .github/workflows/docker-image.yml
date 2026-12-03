@@ -100,6 +100,13 @@ jobs:
 
           docker exec ubuntu-desktop-test pgrep -x x11vnc
           docker exec ubuntu-desktop-test pgrep -x xrdp
-          docker exec ubuntu-desktop-test bash -c 'fc-list | grep -qi "LXGW WenKai"'
+
+          echo "== font diagnostics =="
+          docker exec ubuntu-desktop-test bash -c 'command -v fc-list; fc-list : family | head -20; fc-list : family | grep -Ei "LXGW|WenKai|文楷" || true'
+
+          echo "== rime diagnostics =="
+          docker exec ubuntu-desktop-test bash -c 'ls -la /home/kasm-user/.local/share/fcitx5/rime/build 2>&1 | head -30; find /home/kasm-user/.local/share/fcitx5/rime -maxdepth 3 -name "*.bin" 2>&1 | head'
+
+          docker exec ubuntu-desktop-test bash -c 'fc-list : family | grep -Eqi "LXGW|WenKai|文楷"'
           docker exec ubuntu-desktop-test test -f /home/kasm-user/.local/share/fcitx5/rime/build/rime_ice.table.bin
           docker logs ubuntu-desktop-test
