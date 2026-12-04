@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Setup Windows Thunder (Proton)
+Comment=Unzip Thunder.zip into Downloads, then initialize the Proton launcher
+Exec=/usr/local/bin/install-thunder-proton.sh
+Terminal=true
+Icon=utilities-terminal
+Categories=Utility;

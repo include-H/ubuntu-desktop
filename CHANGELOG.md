@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added an experimental `proton` image variant using GE-Proton 11 for the Windows Thunder compatibility test. Thunder.zip is still supplied at runtime and is not baked into the image.
+- Added a Proton launcher with a direct bundled-Wine fallback for containers where `proton run` cannot start its runtime.
+
 ## 2.0.0 - 2026-12-03
 
 - Rebased on Kasm Workspaces 1.18.0 / Ubuntu 24.04 (Noble).

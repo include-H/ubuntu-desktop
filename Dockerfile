@@ -23,6 +23,8 @@ ARG UBUNTU_CODENAME=noble
 ARG APT_MIRROR=""
 ARG BAIDU_VERSION=8.9.7
 ARG WITH_WINE=false
+ARG WITH_PROTON=false
+ARG PROTON_VERSION=GE-Proton11-12
 ARG LXGW_VERSION=1.530
 ARG LXGW_REGULAR_SHA256=2d73eea94ad808999d90c0000c239a84a33b09d4bc6ab6c5b8bbf1eda8a7fc8b
 ARG LXGW_MEDIUM_SHA256=f4b8a34d1f838fe411540cb7c97b1c384ac9738a876c4104500bc42508b2312a
@@ -244,6 +246,43 @@ RUN if [ "$WITH_WINE" = "true" ]; then \
       && chmod 755 /home/kasm-user/Desktop/thunder-setup.desktop /home/kasm-default-profile/Desktop/thunder-setup.desktop; \
     fi \
  && chmod 755 /usr/local/bin/install-thunder-wine.sh
+
+# Experimental Proton variant. Proton is still a Wine-based layer, but its
+# bundled Wine/GE patches are much newer than Ubuntu 24.04's Wine 9.
+COPY scripts/install-thunder-proton.sh /usr/local/bin/install-thunder-proton.sh
+COPY scripts/thunder-proton-setup.desktop /opt/thunder-proton-setup.desktop
+RUN if [ "$WITH_PROTON" = "true" ]; then \
+      dpkg --add-architecture i386 \
+      && apt-get update \
+      && apt-get install -y --no-install-recommends \
+           python3 curl wget tar xz-utils unzip \
+           libvulkan1 libgl1 libglx-mesa0 libgnutls30t64 libasound2t64 libpulse0 \
+           libdbus-1-3 libfreetype6 libx11-6 libxext6 libxrandr2 libxi6 libxcursor1 \
+           libxinerama1 libxcomposite1 libxdamage1 libxfixes3 libxrender1 libxtst6 \
+           libsm6 libice6 libcups2t64 libusb-1.0-0 libudev1 \
+           libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 \
+           libgl1:i386 libglx-mesa0:i386 libegl1:i386 libgles2:i386 \
+           libvulkan1:i386 mesa-vulkan-drivers:i386 libgnutls30t64:i386 \
+           libasound2t64:i386 libpulse0:i386 libdbus-1-3:i386 libfreetype6:i386 \
+           libx11-6:i386 libxext6:i386 libxrandr2:i386 libxi6:i386 libxcursor1:i386 \
+           libxinerama1:i386 libxcomposite1:i386 libxdamage1:i386 libxfixes3:i386 \
+           libxrender1:i386 libxtst6:i386 libsm6:i386 libice6:i386 libcups2t64:i386 \
+           libusb-1.0-0:i386 libudev1:i386 \
+           libgstreamer1.0-0:i386 libgstreamer-plugins-base1.0-0:i386 \
+      && mkdir -p /opt/proton \
+      && curl -fL --retry 3 --retry-delay 5 --max-time 900 \
+           -o /tmp/proton.tar.gz \
+           "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/${PROTON_VERSION}/${PROTON_VERSION}-x86_64.tar.gz" \
+      && tar -xzf /tmp/proton.tar.gz -C /opt/proton \
+      && ln -sfn "/opt/proton/${PROTON_VERSION}-x86_64" /opt/proton/current \
+      && rm -f /tmp/proton.tar.gz \
+      && rm -rf /var/lib/apt/lists/* \
+      && chmod 755 /usr/local/bin/install-thunder-proton.sh \
+      && install -m 0644 /opt/thunder-proton-setup.desktop /home/kasm-user/Desktop/thunder-proton-setup.desktop \
+      && install -m 0644 /opt/thunder-proton-setup.desktop /home/kasm-default-profile/Desktop/thunder-proton-setup.desktop \
+      && chmod 755 /home/kasm-user/Desktop/thunder-proton-setup.desktop /home/kasm-default-profile/Desktop/thunder-proton-setup.desktop; \
+    fi \
+ && chmod 755 /usr/local/bin/install-thunder-proton.sh
 
 RUN chown -R 1000:0 /home/kasm-user /home/kasm-default-profile \
  && rm -rf /var/lib/apt/lists/* /tmp/*.deb

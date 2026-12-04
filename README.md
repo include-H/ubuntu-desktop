@@ -116,7 +116,7 @@ volumes:
 
 不要把空的 `./data:/home/kasm-user` 直接挂进去，否则镜像里的桌面快捷方式和默认配置会被空目录覆盖。确实需要持久化整个 home 时，可以先启动一次让 Kasm 复制默认 profile，再挂载；或者手动把 `/home/kasm-default-profile` 的内容复制进去。
 
-Wine 迅雷的 prefix 在 `~/.wine-thunder`；如果希望迅雷设置也持久化，可以额外挂这个目录（Thunder 自身的 `Profiles` 通常跟解压目录走）。
+Wine 迅雷的 prefix 在 `~/.wine-thunder`，Proton 变体的 prefix 在 `~/.proton-thunder`；如果希望设置也持久化，可以额外挂这些目录（Thunder 自身的 `Profiles` 通常跟解压目录走）。
 
 ## 构建
 
@@ -132,6 +132,11 @@ docker build \
 docker build \
   --build-arg WITH_WINE=true \
   -t ghcr.io/include-h/ubuntu-desktop:wine .
+
+# Proton 实验变体（GE-Proton 11）
+docker build \
+  --build-arg WITH_PROTON=true \
+  -t ghcr.io/include-h/ubuntu-desktop:proton .
 
 # 下载 GitHub（字体/雾凇）需要代理时（替换成你的代理地址）
 docker build \
@@ -150,6 +155,8 @@ docker build \
 | `APT_MIRROR` | 空 | 例如 `mirrors.aliyun.com` |
 | `BAIDU_VERSION` | `8.9.7` | 百度网盘版本 |
 | `WITH_WINE` | `false` | 构建 Wine 变体时设为 `true` |
+| `WITH_PROTON` | `false` | 构建 Proton 实验变体时设为 `true` |
+| `PROTON_VERSION` | `GE-Proton11-12` | GE-Proton 版本 |
 | `LXGW_VERSION` | `1.530` | 霞鹜文楷版本 |
 | `RIME_ICE_REPO` | GitHub 官方仓库 | 雾凇拼音仓库地址，可换镜像 |
 
@@ -172,6 +179,7 @@ GitHub Actions 在 `main` 分支和 `v*` tag 上构建并推送 GHCR：
 - `ghcr.io/include-h/ubuntu-desktop:latest`
 - `ghcr.io/include-h/ubuntu-desktop:noble`
 - `ghcr.io/include-h/ubuntu-desktop:wine`（Wine + Windows 迅雷安装器）
+- `ghcr.io/include-h/ubuntu-desktop:proton`（GE-Proton 实验变体）
 - `ghcr.io/include-h/ubuntu-desktop:sha-*`
 - tag 推送时追加版本标签
 
@@ -205,9 +213,9 @@ GitHub Actions 在 `main` 分支和 `v*` tag 上构建并推送 GHCR：
 
 系统语言默认是 `zh_CN.UTF-8`，`LANG` / `LANGUAGE` / `LC_ALL` 都已在镜像里设置。个别应用如果仍显示英文，检查它自己的语言设置或重新登录桌面。
 
-## Windows 迅雷（Wine 变体）
+## Windows 迅雷（Wine / Proton 变体）
 
-主镜像不再安装 Linux 迅雷。需要 Windows 迅雷时用 `wine` 标签：
+主镜像不再安装 Linux 迅雷。需要 Windows 迅雷时用 `wine` 或实验性的 `proton` 标签：
 
 ```bash
 docker pull ghcr.io/include-h/ubuntu-desktop:wine
@@ -242,6 +250,32 @@ docker run -d \
 - 镜像不包含 `Thunder.zip`，也不会把里面的 `Profiles`/下载记录打进公开镜像。
 - Wine 版本来自 Ubuntu 24.04 仓库（Wine 9）。如果 Thunder 12 启动失败，可以再换 WineHQ 10/11。
 - Wine 下 Electron + `XDASKernel` 仍可能吃 CPU，尤其在 4c8t 机器上；先试再决定是否长期使用。
+
+### Proton 实验变体
+
+`proton` 标签用 GE-Proton 11 代替 Ubuntu Wine 9。Proton 仍然是 Wine 内核，不是原生移植，但 Wine 树更新、带更多游戏/反作弊兼容补丁，值得单独试一次。
+
+```bash
+docker pull ghcr.io/include-h/ubuntu-desktop:proton
+
+docker run -d \
+  --name ubuntu-desktop-proton \
+  --shm-size=512m \
+  --restart unless-stopped \
+  -p 6903:6901 -p 3391:3389 \
+  -e VNC_PW=changeme \
+  -e RDP_PASSWORD=changeme \
+  -v /mnt/Media:/mnt/Media:ro \
+  ghcr.io/include-h/ubuntu-desktop:proton
+```
+
+使用步骤：
+
+1. 进入桌面，双击 **Setup Windows Thunder (Proton)**。
+2. 脚本会查找 `Thunder.zip`，解压到 `~/Downloads/Thunder`，创建 Proton prefix 和 `Thunder (Proton)` 桌面图标。
+3. 双击 **Thunder (Proton)** 启动；首次启动会初始化 prefix，比较慢。
+
+Proton 的 prefix 在 `~/.proton-thunder`。如果 `XDASKernel` 仍然报 `c0000005`，说明这个 Windows 迅雷版本不适合兼容层，建议改用 `cnk3x/xunlei` NAS Docker；如果只是 `proton run` 在容器里报 pressure-vessel/namespace 错误，安装器会自动回退到 Proton 自带的 `wine` 可执行文件。
 
 ## 安全提示
 
