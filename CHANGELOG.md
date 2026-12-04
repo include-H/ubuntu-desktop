@@ -4,6 +4,8 @@
 
 - Added an experimental `proton` image variant using GE-Proton 11 for the Windows Thunder compatibility test. Thunder.zip is still supplied at runtime and is not baked into the image.
 - Added a Proton launcher with a direct bundled-Wine fallback for containers where `proton run` cannot start its runtime.
+- Fixed Edge failing on first launch with a fresh profile on Ubuntu 24.04 (`SIGTRAP` / `trap int3`) by bootstrapping a profile with Edge 144 under Xvfb, then upgrading to the current stable.
+- Added Edge launch flags `--disable-gpu --disable-dev-shm-usage --disable-breakpad` and automatic profile seeding for persistent homes.
 
 ## 2.0.0 - 2026-12-03
 

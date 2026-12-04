@@ -114,6 +114,8 @@ volumes:
   - ./edge-profile:/home/kasm-user/.config/microsoft-edge
 ```
 
+Edge 在 Ubuntu 24.04 上对**全新 profile** 首次启动有一个已知崩溃（`SIGTRAP` / `trap int3`，`msedge_crashpad_handler: --database is required`）。镜像在构建时先用 Edge 144 初始化 profile，再升级到当前 stable；启动脚本也会把默认 profile 复制到空的用户目录。如果自己挂载一个空目录到 `microsoft-edge`，这个空目录会覆盖镜像里的 profile，建议先不挂，启动一次后再持久化。
+
 不要把空的 `./data:/home/kasm-user` 直接挂进去，否则镜像里的桌面快捷方式和默认配置会被空目录覆盖。确实需要持久化整个 home 时，可以先启动一次让 Kasm 复制默认 profile，再挂载；或者手动把 `/home/kasm-default-profile` 的内容复制进去。
 
 Wine 迅雷的 prefix 在 `~/.wine-thunder`，Proton 变体的 prefix 在 `~/.proton-thunder`；如果希望设置也持久化，可以额外挂这些目录（Thunder 自身的 `Profiles` 通常跟解压目录走）。
@@ -154,6 +156,7 @@ docker build \
 | `UBUNTU_CODENAME` | `noble` | 与基础镜像一致；jammy 回退时设为 `jammy` |
 | `APT_MIRROR` | 空 | 例如 `mirrors.aliyun.com` |
 | `BAIDU_VERSION` | `8.9.7` | 百度网盘版本 |
+| `EDGE_BOOTSTRAP_VERSION` | `144.0.3719.115` | 用于初始化 Edge profile 的旧版 Edge |
 | `WITH_WINE` | `false` | 构建 Wine 变体时设为 `true` |
 | `WITH_PROTON` | `false` | 构建 Proton 实验变体时设为 `true` |
 | `PROTON_VERSION` | `GE-Proton11-12` | GE-Proton 版本 |
@@ -304,6 +307,14 @@ docker exec ubuntu-desktop ss -lntp | grep -E '3389|5902|6901'
 
 常见问题：
 
+- **Edge 图标提示“未信任”**：在桌面终端执行 `chmod +x ~/Desktop/microsoft-edge.desktop`，然后右键图标选 **Allow Launching / 允许启动**。
+- **Edge 启动即崩溃，终端出现 `trap int3` 或 `msedge_crashpad_handler: --database is required`**：这是 Edge 在 Ubuntu 24.04 全新 profile 的已知问题。先试：
+  ```bash
+  mkdir -p ~/.config/microsoft-edge "$HOME/.cache/microsoft-edge"
+  /usr/bin/microsoft-edge-stable --no-sandbox --disable-gpu --disable-dev-shm-usage \
+    --disable-breakpad --password-store=basic --lang=zh-CN
+  ```
+  如果仍然崩溃，删除空的 `~/.config/microsoft-edge` 后重新登录桌面，让启动脚本从 `/home/kasm-default-profile` 复制预生成的 profile。
 - **RDP 能连上但黑屏**：x11vnc 没有附着到 `:1`。看 `/tmp/kasm-rdp.log` 和 `~/.x11vnc/x11vnc.log`；确认 KasmVNC 正常启动。
 - **RDP 密码错误**：VNC 认证只取前 8 位；把 `RDP_PASSWORD` 改成 8 位再试。
 - **3389 被占用**：改宿主机映射端口，例如 `-p 13389:3389`。

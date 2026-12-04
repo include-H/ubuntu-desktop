@@ -25,6 +25,7 @@ ARG BAIDU_VERSION=8.9.7
 ARG WITH_WINE=false
 ARG WITH_PROTON=false
 ARG PROTON_VERSION=GE-Proton11-12
+ARG EDGE_BOOTSTRAP_VERSION=144.0.3719.115
 ARG LXGW_VERSION=1.530
 ARG LXGW_REGULAR_SHA256=2d73eea94ad808999d90c0000c239a84a33b09d4bc6ab6c5b8bbf1eda8a7fc8b
 ARG LXGW_MEDIUM_SHA256=f4b8a34d1f838fe411540cb7c97b1c384ac9738a876c4104500bc42508b2312a
@@ -97,18 +98,36 @@ RUN mkdir -p /usr/share/fonts/truetype/lxgw-wenkai \
  && rm -f /tmp/LXGWWenKai-*.ttf \
  && fc-cache -f
 
-# Microsoft Edge (Chromium). Use basic password storage to avoid the
-# gnome-keyring prompt in a standalone Kasm session.
+# Microsoft Edge (Chromium). Recent Edge Stable builds crash with SIGTRAP on
+# first launch when ~/.config/microsoft-edge does not exist on Ubuntu 24.04
+# (MicrosoftEdge/DevTools#429). Bootstrap a profile with the last known-good
+# 144 build under Xvfb, then upgrade to the current stable. The initialized
+# profile is shipped in both the user home and the Kasm default profile.
 RUN install -d /etc/apt/keyrings \
  && curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg \
  && printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/edge stable main' \
       > /etc/apt/sources.list.d/microsoft-edge.list \
  && apt-get update \
- && apt-get install -y microsoft-edge-stable \
+ && apt-get install -y --no-install-recommends xvfb xauth \
+ && curl -fL --retry 3 --retry-delay 5 --max-time 600 \
+      -o /tmp/edge-bootstrap.deb \
+      "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_${EDGE_BOOTSTRAP_VERSION}-1_amd64.deb" \
+ && apt-get install -y /tmp/edge-bootstrap.deb \
+ && mkdir -p /home/kasm-user/.config /home/kasm-default-profile/.config \
+ && (timeout 45 xvfb-run -a /usr/bin/microsoft-edge-stable \
+       --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-breakpad \
+       --password-store=basic \
+       --user-data-dir=/home/kasm-default-profile/.config/microsoft-edge \
+       about:blank >/tmp/edge-bootstrap.log 2>&1 || true) \
+ && test -f "/home/kasm-default-profile/.config/microsoft-edge/Local State" \
+ && rm -rf /home/kasm-user/.config/microsoft-edge \
+ && cp -a /home/kasm-default-profile/.config/microsoft-edge /home/kasm-user/.config/ \
+ && apt-get install -y --only-upgrade microsoft-edge-stable \
+ && rm -f /tmp/edge-bootstrap.deb \
  && rm -rf /var/lib/apt/lists/* \
  && EDGE_DESKTOP="$(find /usr/share/applications -maxdepth 1 -iname '*edge*.desktop' -print -quit)" \
  && [ -n "$EDGE_DESKTOP" ] \
- && sed -i 's|^Exec=/usr/bin/microsoft-edge-stable|Exec=/usr/bin/microsoft-edge-stable --no-sandbox --password-store=basic --lang=zh-CN|' "$EDGE_DESKTOP" \
+ && sed -i 's|^Exec=/usr/bin/microsoft-edge-stable|Exec=/usr/bin/microsoft-edge-stable --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-breakpad --password-store=basic --lang=zh-CN|' "$EDGE_DESKTOP" \
  && install -m 0644 "$EDGE_DESKTOP" /home/kasm-user/Desktop/microsoft-edge.desktop \
  && install -m 0644 "$EDGE_DESKTOP" /home/kasm-default-profile/Desktop/microsoft-edge.desktop
 

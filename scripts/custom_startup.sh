@@ -58,6 +58,16 @@ if [ ! -f "$RIME_HOME/rime_ice.schema.yaml" ] && [ -f "$RIME_DEFAULT/rime_ice.sc
   mkdir -p "$RIME_HOME" && cp -a "$RIME_DEFAULT/." "$RIME_HOME/" && log "seeded Rime data into $RIME_HOME"
 fi
 
+# Recent Edge builds crash on first launch with a brand-new profile on
+# Ubuntu 24.04. The image ships an initialized profile from Edge 144; seed it
+# into a persistent/empty home as well.
+EDGE_HOME="$HOME/.config/microsoft-edge"
+EDGE_DEFAULT="/home/kasm-default-profile/.config/microsoft-edge"
+if [ ! -f "$EDGE_HOME/Local State" ] && [ -f "$EDGE_DEFAULT/Local State" ]; then
+  mkdir -p "$EDGE_HOME" "$HOME/.cache/microsoft-edge"
+  cp -a "$EDGE_DEFAULT/." "$EDGE_HOME/" && log "seeded Edge profile into $EDGE_HOME"
+fi
+
 # Make Fcitx5 reload the Rime profile once the desktop session is up.
 if command -v fcitx5-remote >/dev/null 2>&1; then
   fcitx5-remote -r >/dev/null 2>&1 || true
